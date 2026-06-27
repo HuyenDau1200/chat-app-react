@@ -1,7 +1,9 @@
 import { useEffect, useReducer, useRef } from 'react';
+import { useNavigate } from 'react-router';
 import type { Socket } from 'socket.io-client';
 import { connectSocket } from '../lib/socket';
 import { api } from '../lib/api';
+import { auth } from '../lib/auth';
 import type { ChatMessage, Conversation, Session, UserSummary } from '../lib/types';
 
 export interface ChatState {
@@ -41,7 +43,14 @@ export function chatReducer(state: ChatState, action: ChatAction): ChatState {
     case 'conversations':
       return { ...state, conversations: action.conversations };
     case 'open':
-      return { ...state, activePartnerId: action.partnerId, messages: action.messages };
+      return {
+        ...state,
+        activePartnerId: action.partnerId,
+        messages: action.messages,
+        conversations: state.conversations.map((c) =>
+          c.user.id === action.partnerId ? { ...c, unreadCount: 0 } : c,
+        ),
+      };
     case 'message:new': {
       const partner =
         action.message.senderId === state.activePartnerId ||
@@ -73,10 +82,13 @@ export function chatReducer(state: ChatState, action: ChatAction): ChatState {
 export function useChat(session: Session) {
   const [state, dispatch] = useReducer(chatReducer, initialChatState);
   const socketRef = useRef<Socket | null>(null);
+  const navigate = useNavigate();
+  const handleAuthError = () => { auth.clear(); navigate('/login'); };
 
   useEffect(() => {
     const socket = connectSocket(session.token);
     socketRef.current = socket;
+    socket.on('connect_error', handleAuthError);
 
     socket.on('presence:init', (ids: string[]) =>
       dispatch({ type: 'presence:init', userIds: ids }));
@@ -97,7 +109,7 @@ export function useChat(session: Session) {
 
     const refresh = () =>
       api.getConversations(session.token).then((c) =>
-        dispatch({ type: 'conversations', conversations: c }));
+        dispatch({ type: 'conversations', conversations: c })).catch(handleAuthError);
     socket.on('connect', refresh);
     socket.on('message:new', refresh);
 
@@ -105,9 +117,13 @@ export function useChat(session: Session) {
   }, [session.token, session.userId]);
 
   async function openConversation(partnerId: string) {
-    const messages = (await api.getMessages(session.token, partnerId)).reverse();
-    dispatch({ type: 'open', partnerId, messages });
-    socketRef.current?.emit('message:read', { fromUserId: partnerId });
+    try {
+      const messages = (await api.getMessages(session.token, partnerId)).reverse();
+      dispatch({ type: 'open', partnerId, messages });
+      socketRef.current?.emit('message:read', { fromUserId: partnerId });
+    } catch {
+      handleAuthError();
+    }
   }
 
   function send(content: string) {

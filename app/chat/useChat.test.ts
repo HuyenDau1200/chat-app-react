@@ -1,10 +1,18 @@
 import { describe, it, expect } from 'vitest';
 import { chatReducer, initialChatState } from './useChat';
-import type { ChatMessage } from '../lib/types';
+import type { ChatMessage, Conversation, UserSummary } from '../lib/types';
 
 const msg = (over: Partial<ChatMessage>): ChatMessage => ({
   id: 'm', senderId: 'a', recipientId: 'b', content: 'x',
   createdAt: '2026-01-01T00:00:00Z', readAt: null, ...over,
+});
+
+const user = (over: Partial<UserSummary>): UserSummary => ({
+  id: 'u', username: 'user', online: false, ...over,
+});
+
+const conv = (over: Partial<Conversation>): Conversation => ({
+  user: user({}), lastMessage: msg({}), unreadCount: 0, ...over,
 });
 
 describe('chatReducer', () => {
@@ -38,5 +46,16 @@ describe('chatReducer', () => {
     const state = { ...initialChatState, activePartnerId: 'a', messages: [sent] };
     const next = chatReducer(state, { type: 'message:read', byUserId: 'a' });
     expect(next.messages[0].readAt).not.toBeNull();
+  });
+
+  it('zeroes unreadCount for the opened partner on open', () => {
+    const partnerConv = conv({ user: user({ id: 'p1' }), unreadCount: 5 });
+    const otherConv = conv({ user: user({ id: 'p2' }), unreadCount: 3 });
+    const state = { ...initialChatState, conversations: [partnerConv, otherConv] };
+    const next = chatReducer(state, { type: 'open', partnerId: 'p1', messages: [] });
+    const p1 = next.conversations.find((c) => c.user.id === 'p1');
+    const p2 = next.conversations.find((c) => c.user.id === 'p2');
+    expect(p1?.unreadCount).toBe(0);
+    expect(p2?.unreadCount).toBe(3);
   });
 });

@@ -24,16 +24,26 @@ export default function Chat() {
 function ChatInner({ session }: { session: Session }) {
   const { state, openConversation, send, setTyping } = useChat(session);
   const [searchResults, setSearchResults] = useState<UserSummary[]>([]);
+  const [openedUser, setOpenedUser] = useState<UserSummary | null>(null);
 
   async function onSearch(q: string) {
     if (!q.trim()) { setSearchResults([]); return; }
     setSearchResults(await api.searchUsers(session.token, q));
   }
 
+  function handleOpen(id: string) {
+    const u = state.conversations.find((c) => c.user.id === id)?.user
+      ?? searchResults.find((x) => x.id === id)
+      ?? null;
+    setOpenedUser(u);
+    openConversation(id);
+    setSearchResults([]);
+  }
+
   const partner =
     state.conversations.find((c) => c.user.id === state.activePartnerId)?.user ??
     searchResults.find((u) => u.id === state.activePartnerId) ??
-    null;
+    (openedUser?.id === state.activePartnerId ? openedUser : null);
 
   return (
     <div className="flex h-screen">
@@ -43,7 +53,7 @@ function ChatInner({ session }: { session: Session }) {
         online={state.online}
         activePartnerId={state.activePartnerId}
         onSearch={onSearch}
-        onOpen={(id) => { openConversation(id); setSearchResults([]); }}
+        onOpen={handleOpen}
       />
       <MessageThread
         myId={session.userId}

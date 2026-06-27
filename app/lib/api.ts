@@ -2,7 +2,11 @@ import { API_URL } from './env';
 import type { ChatMessage, Conversation, Session, UserSummary } from './types';
 
 async function json<T>(res: Response): Promise<T> {
-  if (!res.ok) throw new Error(`Request failed: ${res.status}`);
+  if (!res.ok) {
+    const err = new Error(`Request failed: ${res.status}`) as Error & { status?: number };
+    err.status = res.status;
+    throw err;
+  }
   return res.json() as Promise<T>;
 }
 

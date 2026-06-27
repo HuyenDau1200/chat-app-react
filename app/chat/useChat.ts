@@ -88,8 +88,6 @@ export function useChat(session: Session) {
   useEffect(() => {
     const socket = connectSocket(session.token);
     socketRef.current = socket;
-    socket.on('connect_error', handleAuthError);
-
     socket.on('presence:init', (ids: string[]) =>
       dispatch({ type: 'presence:init', userIds: ids }));
     socket.on('presence:update', (p: { userId: string; online: boolean }) =>
@@ -109,7 +107,10 @@ export function useChat(session: Session) {
 
     const refresh = () =>
       api.getConversations(session.token).then((c) =>
-        dispatch({ type: 'conversations', conversations: c })).catch(handleAuthError);
+        dispatch({ type: 'conversations', conversations: c }))
+        .catch((err: { status?: number }) => {
+          if (err?.status === 401) handleAuthError();
+        });
     socket.on('connect', refresh);
     socket.on('message:new', refresh);
 
@@ -121,8 +122,8 @@ export function useChat(session: Session) {
       const messages = (await api.getMessages(session.token, partnerId)).reverse();
       dispatch({ type: 'open', partnerId, messages });
       socketRef.current?.emit('message:read', { fromUserId: partnerId });
-    } catch {
-      handleAuthError();
+    } catch (err) {
+      if ((err as { status?: number })?.status === 401) handleAuthError();
     }
   }
 
